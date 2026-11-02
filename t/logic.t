@@ -6,7 +6,7 @@
 
 use strict;
 use warnings;
-use Test::Most tests => 17;
+use Test::Most tests => 18;
 use Test::Needs 'CHI';
 use Capture::Tiny ':all';
 use CGI::Info;
@@ -352,6 +352,25 @@ subtest "an ETag in the script's own headers gives a 304 when cached" => sub {
 	$request->();
 	local $ENV{'HTTP_IF_NONE_MATCH'} = $ETAG;
 	like($request->(), qr/^Status: 304/m, '304 Not Modified');
+};
+
+subtest '_escape_attribute()' => sub {
+	my @partitions = (
+		[ 'nothing to escape', '/cgi-bin/page.fcgi', '/cgi-bin/page.fcgi' ],
+		[ 'empty string', '', '' ],
+		[ 'ampersand', 'a&b', 'a&amp;b' ],
+		[ 'double quote', 'a"b', 'a&quot;b' ],
+		[ 'single quote', q{a'b}, 'a&#39;b' ],
+		[ 'less than', 'a<b', 'a&lt;b' ],
+		[ 'greater than', 'a>b', 'a&gt;b' ],
+		[ 'an entity is escaped, not kept', 'a&amp;b', 'a&amp;amp;b' ],
+		[ 'each of several is escaped', '&&', '&amp;&amp;' ],
+		[ 'UTF-8 bytes are left alone', "caf\xc3\xa9", "caf\xc3\xa9" ],
+	);
+	foreach my $partition (@partitions) {
+		my ($name, $in, $out) = @{$partition};
+		is(FCGI::Buffer::_escape_attribute($in), $out, $name);
+	}
 };
 
 subtest 'save_to TTL defaults' => sub {

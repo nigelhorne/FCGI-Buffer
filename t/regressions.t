@@ -6,7 +6,7 @@
 
 use strict;
 use warnings;
-use Test::Most tests => 30;
+use Test::Most tests => 31;
 use Test::Needs 'CHI', 'DBD::SQLite';
 use Capture::Tiny ':all';
 use CGI::Info;
@@ -612,6 +612,20 @@ subtest 'stored cross-site scripting through the URL' => sub {
 	my $html = slurp($file);
 	unlike($html, qr/<script>/, 'no script in the static page');
 	like($html, qr{<a href="/cgi-bin/page\.fcgi/&quot;&gt;&lt;script&gt;}, 'the URL is escaped');
+};
+
+subtest 'ampersands and single quotes in the URL are escaped in the static page' => sub {
+	my ($docroot, $save_to) = setup();
+	request(
+		output => qq{Content-type: text/html\n\n<html><body><a href="?b=2">x</a></body></html>\n},
+		env => { REQUEST_URI => q{/cgi-bin/page.fcgi/a&b'c?a=1}, PATH_INFO => '/x' },
+		init => { cache => cache(), save_to => $save_to }
+	);
+	my ($file) = static_pages($docroot);
+	my $html = slurp($file);
+	like($html, qr{<a href="/cgi-bin/page\.fcgi/a&amp;b&#39;c\?b=2"}, 'both are escaped in the link');
+	unlike($html, qr{a&b}, 'no bare ampersand from the URL');
+	unlike($html, qr{b'c}, 'no bare single quote from the URL');
 };
 
 subtest 'static pages that pass their ttl' => sub {
